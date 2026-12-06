@@ -19,11 +19,27 @@ const PRIORITY_VALUE_MAP = {
 const STATUS_VALUE_MAP = {
   pending: 'Pending',
   'in-progress': 'In Progress',
+  'in progress': 'In Progress',
   completed: 'Completed',
+};
+
+const FILTER_PRIORITY_MAP = {
+  all: 'All',
+  ...PRIORITY_VALUE_MAP,
+};
+
+const FILTER_STATUS_MAP = {
+  all: 'All',
+  ...STATUS_VALUE_MAP,
 };
 
 let tasks = [];
 let taskToDeleteId = null;
+const filters = {
+  search: '',
+  status: 'All',
+  priority: 'All',
+};
 
 function normalizeField(value, map, fallback) {
   if (typeof value !== 'string') {
@@ -32,9 +48,45 @@ function normalizeField(value, map, fallback) {
   return map[value.trim().toLowerCase()] ?? fallback;
 }
 
-function refreshView() {
-  renderTasks(tasks);
+function hasActiveFilters() {
+  return (
+    filters.search.trim() !== '' ||
+    filters.status !== 'All' ||
+    filters.priority !== 'All'
+  );
+}
+
+function applyFiltersAndRender() {
+  const searchQuery = filters.search.trim().toLowerCase();
+  const filteredTasks = tasks.filter((task) => {
+    const title = typeof task?.title === 'string' ? task.title.toLowerCase() : '';
+    const matchesSearch = !searchQuery || title.includes(searchQuery);
+    const matchesStatus =
+      filters.status === 'All' || task?.status === filters.status;
+    const matchesPriority =
+      filters.priority === 'All' || task?.priority === filters.priority;
+
+    return matchesSearch && matchesStatus && matchesPriority;
+  });
+
+  renderTasks(filteredTasks, { hasActiveFilters: hasActiveFilters() });
   updateDashboardStats(tasks);
+}
+
+function resetFilters() {
+  filters.search = '';
+  filters.status = 'All';
+  filters.priority = 'All';
+
+  const searchInput = document.getElementById('searchInput');
+  const statusFilter = document.getElementById('statusFilter');
+  const priorityFilter = document.getElementById('priorityFilter');
+
+  if (searchInput) searchInput.value = '';
+  if (statusFilter) statusFilter.value = 'All';
+  if (priorityFilter) priorityFilter.value = 'All';
+
+  applyFiltersAndRender();
 }
 
 function handleToggleComplete(taskId) {
@@ -46,7 +98,7 @@ function handleToggleComplete(taskId) {
   targetTask.status =
     targetTask.status === 'Completed' ? 'Pending' : 'Completed';
   saveTasks(tasks);
-  refreshView();
+  applyFiltersAndRender();
 }
 
 function handleEditTask(taskId) {
@@ -81,7 +133,7 @@ function confirmDelete() {
 
   tasks = tasks.filter((task) => task.id !== taskToDeleteId);
   saveTasks(tasks);
-  refreshView();
+  applyFiltersAndRender();
   cancelDelete();
 }
 
@@ -184,7 +236,7 @@ function handleTaskFormSubmit(event) {
   }
 
   saveTasks(tasks);
-  refreshView();
+  applyFiltersAndRender();
   closeTaskModal();
 }
 
@@ -210,7 +262,7 @@ function initApp() {
   initTheme();
 
   tasks = getTasks();
-  refreshView();
+  applyFiltersAndRender();
 
   const openAddModalBtn = document.getElementById('openAddModalBtn');
   const closeTaskModalBtn = document.getElementById('closeTaskModalBtn');
@@ -220,6 +272,10 @@ function initApp() {
   const deleteModal = document.getElementById('deleteModal');
   const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
   const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+  const searchInput = document.getElementById('searchInput');
+  const statusFilter = document.getElementById('statusFilter');
+  const priorityFilter = document.getElementById('priorityFilter');
+  const clearFiltersBtn = document.getElementById('clearFiltersBtn');
 
   if (openAddModalBtn) {
     openAddModalBtn.addEventListener('click', () => openTaskModal());
@@ -243,6 +299,39 @@ function initApp() {
 
   if (taskForm) {
     taskForm.addEventListener('submit', handleTaskFormSubmit);
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      filters.search = searchInput.value;
+      applyFiltersAndRender();
+    });
+  }
+
+  if (statusFilter) {
+    statusFilter.addEventListener('change', () => {
+      filters.status = normalizeField(
+        statusFilter.value,
+        FILTER_STATUS_MAP,
+        'All'
+      );
+      applyFiltersAndRender();
+    });
+  }
+
+  if (priorityFilter) {
+    priorityFilter.addEventListener('change', () => {
+      filters.priority = normalizeField(
+        priorityFilter.value,
+        FILTER_PRIORITY_MAP,
+        'All'
+      );
+      applyFiltersAndRender();
+    });
+  }
+
+  if (clearFiltersBtn) {
+    clearFiltersBtn.addEventListener('click', resetFilters);
   }
 
   bindBackdropClose(taskModal, closeTaskModal);

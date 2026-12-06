@@ -216,14 +216,39 @@ function createTaskCardMarkup(task) {
 /**
  * Renders the task list and toggles the empty state visibility.
  * @param {Array<Object>} tasks
+ * @param {{ hasActiveFilters?: boolean }} [options]
  */
-export function renderTasks(tasks) {
+export function renderTasks(tasks, options = {}) {
   const safeTasks = Array.isArray(tasks) ? tasks : [];
+  const { hasActiveFilters = false } = options;
   const container = document.getElementById('taskListContainer');
   const emptyState = document.getElementById('emptyState');
+  const emptyStateTitle = document.getElementById('emptyStateTitle');
+  const emptyStateMessage = document.getElementById('emptyStateMessage');
+  const clearFiltersBtn = document.getElementById('clearFiltersBtn');
+
+  const isEmpty = safeTasks.length === 0;
 
   if (emptyState) {
-    emptyState.classList.toggle('hidden', safeTasks.length > 0);
+    emptyState.classList.toggle('hidden', !isEmpty);
+  }
+
+  if (isEmpty) {
+    if (emptyStateTitle) {
+      emptyStateTitle.textContent = hasActiveFilters
+        ? 'No matching tasks'
+        : 'No tasks found';
+    }
+    if (emptyStateMessage) {
+      emptyStateMessage.textContent = hasActiveFilters
+        ? 'No tasks match your current search or filter criteria.'
+        : 'You do not have any tasks yet. Click "+ Add New Task" to create one.';
+    }
+    if (clearFiltersBtn) {
+      clearFiltersBtn.classList.toggle('hidden', !hasActiveFilters);
+    }
+  } else if (clearFiltersBtn) {
+    clearFiltersBtn.classList.add('hidden');
   }
 
   if (!container) {
@@ -232,7 +257,7 @@ export function renderTasks(tasks) {
 
   container.innerHTML = '';
 
-  if (safeTasks.length === 0) {
+  if (isEmpty) {
     return;
   }
 
