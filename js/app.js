@@ -1,7 +1,14 @@
 // Main application entry point for Mini Task Manager
 import { initTheme } from './theme.js';
 import { getTasks, saveTasks } from './storage.js';
-import { renderTasks, updateDashboardStats } from './ui.js';
+import {
+  renderTasks,
+  updateDashboardStats,
+  openTaskModal,
+  closeTaskModal,
+  openDeleteModal,
+  closeDeleteModal,
+} from './ui.js';
 
 const PRIORITY_VALUE_MAP = {
   low: 'Low',
@@ -16,6 +23,7 @@ const STATUS_VALUE_MAP = {
 };
 
 let tasks = [];
+let taskToDeleteId = null;
 
 function normalizeField(value, map, fallback) {
   if (typeof value !== 'string') {
@@ -29,49 +37,96 @@ function refreshView() {
   updateDashboardStats(tasks);
 }
 
-function openAddTaskModal() {
-  const taskModal = document.getElementById('taskModal');
-  const taskForm = document.getElementById('taskForm');
-  const taskIdInput = document.getElementById('taskId');
-  const modalTitle = document.getElementById('modalTitle');
-  const titleInput = document.getElementById('taskTitle');
+function handleToggleComplete(taskId) {
+  const targetTask = tasks.find((task) => task.id === taskId);
+  if (!targetTask) {
+    return;
+  }
 
-  if (taskForm) {
-    taskForm.reset();
-  }
-  if (taskIdInput) {
-    taskIdInput.value = '';
-  }
-  if (modalTitle) {
-    modalTitle.textContent = 'Add New Task';
-  }
-  if (taskModal) {
-    taskModal.classList.remove('hidden');
-  }
-  if (titleInput && typeof titleInput.focus === 'function') {
-    titleInput.focus();
-  }
+  targetTask.status =
+    targetTask.status === 'Completed' ? 'Pending' : 'Completed';
+  saveTasks(tasks);
+  refreshView();
 }
 
-function closeTaskModal() {
-  const taskModal = document.getElementById('taskModal');
-  const taskForm = document.getElementById('taskForm');
-  const taskIdInput = document.getElementById('taskId');
+function handleEditTask(taskId) {
+  const targetTask = tasks.find((task) => task.id === taskId);
+  if (!targetTask) {
+    return;
+  }
 
-  if (taskModal) {
-    taskModal.classList.add('hidden');
+  openTaskModal(targetTask);
+}
+
+function handleDeleteRequest(taskId) {
+  const targetTask = tasks.find((task) => task.id === taskId);
+  if (!targetTask) {
+    return;
   }
-  if (taskForm) {
-    taskForm.reset();
+
+  taskToDeleteId = taskId;
+  openDeleteModal();
+}
+
+function cancelDelete() {
+  taskToDeleteId = null;
+  closeDeleteModal();
+}
+
+function confirmDelete() {
+  if (taskToDeleteId === null) {
+    closeDeleteModal();
+    return;
   }
-  if (taskIdInput) {
-    taskIdInput.value = '';
+
+  tasks = tasks.filter((task) => task.id !== taskToDeleteId);
+  saveTasks(tasks);
+  refreshView();
+  cancelDelete();
+}
+
+function handleTaskListClick(event) {
+  const target = event.target;
+  if (!target || typeof target.closest !== 'function') {
+    return;
+  }
+
+  const actionBtn = target.closest('[data-action]');
+  if (!actionBtn) {
+    return;
+  }
+
+  const taskListContainer = document.getElementById('taskListContainer');
+  if (
+    taskListContainer &&
+    typeof taskListContainer.contains === 'function' &&
+    !taskListContainer.contains(actionBtn)
+  ) {
+    return;
+  }
+
+  const action = actionBtn.dataset?.action;
+  const taskId = actionBtn.dataset?.id;
+  if (!action || !taskId) {
+    return;
+  }
+
+  const handlers = {
+    'toggle-complete': handleToggleComplete,
+    edit: handleEditTask,
+    delete: handleDeleteRequest,
+  };
+
+  const handler = handlers[action];
+  if (handler) {
+    handler(taskId);
   }
 }
 
 function handleTaskFormSubmit(event) {
   event.preventDefault();
 
+  const taskIdInput = document.getElementById('taskId');
   const titleInput = document.getElementById('taskTitle');
   const descriptionInput = document.getElementById('taskDescription');
   const prioritySelect = document.getElementById('taskPriority');
@@ -92,8 +147,7 @@ function handleTaskFormSubmit(event) {
     return;
   }
 
-  const newTask = {
-    id: Date.now().toString(),
+  const taskData = {
     title,
     description: descriptionInput ? descriptionInput.value.trim() : '',
     priority: normalizeField(
@@ -107,13 +161,49 @@ function handleTaskFormSubmit(event) {
       'Pending'
     ),
     dueDate: dueDateInput ? dueDateInput.value : '',
-    createdAt: new Date().toISOString(),
   };
 
-  tasks.unshift(newTask);
+  const editingId = taskIdInput ? taskIdInput.value.trim() : '';
+  if (editingId) {
+    const existingIndex = tasks.findIndex((task) => task.id === editingId);
+    if (existingIndex === -1) {
+      closeTaskModal();
+      return;
+    }
+    tasks[existingIndex] = {
+      ...tasks[existingIndex],
+      ...taskData,
+      updatedAt: new Date().toISOString(),
+    };
+  } else {
+    tasks.unshift({
+      id: Date.now().toString(),
+      ...taskData,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
   saveTasks(tasks);
   refreshView();
   closeTaskModal();
+}
+
+function bindBackdropClose(modalEl, onClose) {
+  if (!modalEl) {
+    return;
+  }
+
+  modalEl.addEventListener('click', (event) => {
+    const target = event.target;
+    const clickedInsideContent =
+      target &&
+      typeof target.closest === 'function' &&
+      target.closest('[data-modal-content]');
+
+    if (target === modalEl || !clickedInsideContent) {
+      onClose();
+    }
+  });
 }
 
 function initApp() {
@@ -126,36 +216,49 @@ function initApp() {
   const closeTaskModalBtn = document.getElementById('closeTaskModalBtn');
   const taskModal = document.getElementById('taskModal');
   const taskForm = document.getElementById('taskForm');
+  const taskListContainer = document.getElementById('taskListContainer');
+  const deleteModal = document.getElementById('deleteModal');
+  const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
+  const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
 
   if (openAddModalBtn) {
-    openAddModalBtn.addEventListener('click', openAddTaskModal);
+    openAddModalBtn.addEventListener('click', () => openTaskModal());
   }
 
   if (closeTaskModalBtn) {
     closeTaskModalBtn.addEventListener('click', closeTaskModal);
   }
 
-  if (taskModal) {
-    taskModal.addEventListener('click', (event) => {
-      if (event.target === taskModal) {
-        closeTaskModal();
-      }
-    });
+  if (cancelDeleteBtn) {
+    cancelDeleteBtn.addEventListener('click', cancelDelete);
   }
 
-  document.addEventListener('keydown', (event) => {
-    if (
-      event.key === 'Escape' &&
-      taskModal &&
-      !taskModal.classList.contains('hidden')
-    ) {
-      closeTaskModal();
-    }
-  });
+  if (confirmDeleteBtn) {
+    confirmDeleteBtn.addEventListener('click', confirmDelete);
+  }
+
+  if (taskListContainer) {
+    taskListContainer.addEventListener('click', handleTaskListClick);
+  }
 
   if (taskForm) {
     taskForm.addEventListener('submit', handleTaskFormSubmit);
   }
+
+  bindBackdropClose(taskModal, closeTaskModal);
+  bindBackdropClose(deleteModal, cancelDelete);
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') {
+      return;
+    }
+
+    if (deleteModal && !deleteModal.classList.contains('hidden')) {
+      cancelDelete();
+    } else if (taskModal && !taskModal.classList.contains('hidden')) {
+      closeTaskModal();
+    }
+  });
 }
 
 if (document.readyState === 'loading') {

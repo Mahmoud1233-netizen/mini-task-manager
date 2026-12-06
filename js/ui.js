@@ -11,6 +11,19 @@ const STATUS_LABELS = {
   completed: 'Completed',
 };
 
+const PRIORITY_SELECT_VALUES = {
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+};
+
+const STATUS_SELECT_VALUES = {
+  pending: 'pending',
+  'in-progress': 'in-progress',
+  'in progress': 'in-progress',
+  completed: 'completed',
+};
+
 const PRIORITY_BADGE_CLASSES = {
   Low: 'bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-400/20',
   Medium: 'bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/20',
@@ -224,4 +237,104 @@ export function renderTasks(tasks) {
   }
 
   container.innerHTML = safeTasks.map(createTaskCardMarkup).join('');
+}
+
+/**
+ * Opens the Add/Edit Task modal. When a task is provided, populates fields for editing.
+ * @param {Object | null} [task]
+ */
+export function openTaskModal(task = null) {
+  const taskModal = document.getElementById('taskModal');
+  const taskForm = document.getElementById('taskForm');
+  const modalTitle = document.getElementById('modalTitle');
+  const taskIdInput = document.getElementById('taskId');
+  const titleInput = document.getElementById('taskTitle');
+  const descriptionInput = document.getElementById('taskDescription');
+  const prioritySelect = document.getElementById('taskPriority');
+  const statusSelect = document.getElementById('taskStatus');
+  const dueDateInput = document.getElementById('taskDueDate');
+
+  if (taskForm) {
+    taskForm.reset();
+  }
+
+  if (task) {
+    if (modalTitle) modalTitle.textContent = 'Edit Task';
+    if (taskIdInput) taskIdInput.value = task.id ?? '';
+    if (titleInput) titleInput.value = task.title ?? '';
+    if (descriptionInput) descriptionInput.value = task.description ?? '';
+    if (prioritySelect) {
+      prioritySelect.value = normalizeLabel(
+        task.priority,
+        PRIORITY_SELECT_VALUES,
+        'medium'
+      );
+    }
+    if (statusSelect) {
+      statusSelect.value = normalizeLabel(
+        task.status,
+        STATUS_SELECT_VALUES,
+        'pending'
+      );
+    }
+    if (dueDateInput) dueDateInput.value = task.dueDate ?? '';
+  } else {
+    if (modalTitle) modalTitle.textContent = 'Add New Task';
+    if (taskIdInput) taskIdInput.value = '';
+  }
+
+  if (taskModal) {
+    taskModal.classList.remove('hidden');
+  }
+  if (titleInput && typeof titleInput.focus === 'function') {
+    titleInput.focus();
+  }
+}
+
+/**
+ * Closes the Add/Edit Task modal and resets it back to Add New Task state.
+ */
+export function closeTaskModal() {
+  const taskModal = document.getElementById('taskModal');
+  const taskForm = document.getElementById('taskForm');
+  const taskIdInput = document.getElementById('taskId');
+  const modalTitle = document.getElementById('modalTitle');
+
+  if (taskModal) {
+    taskModal.classList.add('hidden');
+  }
+  if (taskForm) {
+    taskForm.reset();
+  }
+  if (taskIdInput) {
+    taskIdInput.value = '';
+  }
+  if (modalTitle) {
+    modalTitle.textContent = 'Add New Task';
+  }
+}
+
+/**
+ * Opens the delete confirmation modal.
+ */
+export function openDeleteModal() {
+  const deleteModal = document.getElementById('deleteModal');
+  const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
+
+  if (deleteModal) {
+    deleteModal.classList.remove('hidden');
+  }
+  if (cancelDeleteBtn && typeof cancelDeleteBtn.focus === 'function') {
+    cancelDeleteBtn.focus();
+  }
+}
+
+/**
+ * Closes the delete confirmation modal.
+ */
+export function closeDeleteModal() {
+  const deleteModal = document.getElementById('deleteModal');
+  if (deleteModal) {
+    deleteModal.classList.add('hidden');
+  }
 }
